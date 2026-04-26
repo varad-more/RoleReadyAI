@@ -33,6 +33,18 @@ async def select_best_followup(
         session.selected_question = selected
         return selected
 
+    # Fast path: candidate_questions are already priority-sorted (descending
+    # priority_score) by generate_candidate_questions. Picking the top entry
+    # deterministically saves a full 1–3s LLM round-trip per turn — the single
+    # biggest contributor to "interviewer feels stuck" latency. Set
+    # FOLLOWUP_SELECTOR_LLM=1 to fall back to the LLM-based picker.
+    import os as _os
+    if _os.getenv("FOLLOWUP_SELECTOR_LLM", "0") != "1":
+        selected = candidates[0].question
+        session.selected_question = selected
+        logger.debug("Selected followup (fast path): %s", selected[:80])
+        return selected
+
     system_prompt = get_prompt("followup_selector")
 
     candidates_text = "\n".join(

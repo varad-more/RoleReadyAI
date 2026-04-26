@@ -20,7 +20,7 @@ This task list implements the candidate question handling fix using the bug cond
 
 ## Tasks
 
-- [ ] 1. Write bug condition exploration test
+- [x] 1. Write bug condition exploration test
   - **Property 1: Bug Condition** - Candidate Questions Trigger Direct Answers
   - **CRITICAL**: This test MUST FAIL on unfixed code - failure confirms the bug exists
   - **DO NOT attempt to fix the test or the code when it fails**
@@ -39,7 +39,7 @@ This task list implements the candidate question handling fix using the bug cond
   - Mark task complete when test is written, run, and failure is documented
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 2.1, 2.2, 2.3, 2.4_
 
-- [ ] 2. Write preservation property tests (BEFORE implementing fix)
+- [x] 2. Write preservation property tests (BEFORE implementing fix)
   - **Property 2: Preservation** - Non-Question Input Behavior Unchanged
   - **IMPORTANT**: Follow observation-first methodology
   - Observe behavior on UNFIXED code for non-buggy inputs (declarative answers, rhetorical questions)
@@ -55,9 +55,9 @@ This task list implements the candidate question handling fix using the bug cond
   - Mark task complete when tests are written, run, and passing on unfixed code
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6_
 
-- [ ] 3. Fix for candidate question handling
+- [x] 3. Fix for candidate question handling
 
-  - [ ] 3.1 Implement question detection function
+  - [x] 3.1 Implement question detection function
     - Add `is_candidate_question(transcript: str) -> bool` function to `ai-core/app/agents/response_generator.py`
     - Implement detection logic with regex patterns:
       - Check if transcript ends with '?' (pattern: `\?+\s*$`)
@@ -70,7 +70,7 @@ This task list implements the candidate question handling fix using the bug cond
     - _Preservation: Function must return False for all non-question inputs (declarative statements, rhetorical questions within answers)_
     - _Requirements: 2.1, 2.3, 2.4, 3.1, 3.2_
 
-  - [ ] 3.2 Implement direct answer generator
+  - [x] 3.2 Implement direct answer generator
     - Add `generate_direct_answer_stream` function to `ai-core/app/agents/response_generator.py`
     - Function signature: `async def generate_direct_answer_stream(session: InterviewSession, context: CandidateContext, final_transcript: str) -> AsyncGenerator[str, None]`
     - Build system prompt with interviewer context + instruction to answer candidate's question directly
@@ -83,7 +83,7 @@ This task list implements the candidate question handling fix using the bug cond
     - _Preservation: Does not affect normal response generation path_
     - _Requirements: 2.1, 2.2, 2.3_
 
-  - [ ] 3.3 Add conditional routing in orchestrator
+  - [x] 3.3 Add conditional routing in orchestrator
     - Modify `process_turn_stream` function in `ai-core/app/core/orchestrator.py`
     - Import `is_candidate_question` and `generate_direct_answer_stream` from `app.agents.response_generator`
     - Add question detection check BEFORE calling `_prepare_followup`:
@@ -123,7 +123,7 @@ This task list implements the candidate question handling fix using the bug cond
     - _Preservation: When is_candidate_question returns False, existing pipeline continues unchanged_
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 3.1, 3.4, 3.5, 3.6_
 
-  - [ ] 3.4 Verify bug condition exploration test now passes
+  - [x] 3.4 Verify bug condition exploration test now passes
     - **Property 1: Expected Behavior** - Candidate Questions Receive Direct Answers
     - **IMPORTANT**: Re-run the SAME test from task 1 - do NOT write a new test
     - The test from task 1 encodes the expected behavior
@@ -135,7 +135,7 @@ This task list implements the candidate question handling fix using the bug cond
     - Verify that responses are contextually appropriate (answer what was asked)
     - _Requirements: 2.1, 2.2, 2.3, 2.4_
 
-  - [ ] 3.5 Verify preservation tests still pass
+  - [x] 3.5 Verify preservation tests still pass
     - **Property 2: Preservation** - Non-Question Input Behavior Unchanged
     - **IMPORTANT**: Re-run the SAME tests from task 2 - do NOT write new tests
     - Run preservation property tests from step 2: `pytest ai-core/tests/test_candidate_question_handling.py::test_preservation -v`
@@ -147,7 +147,7 @@ This task list implements the candidate question handling fix using the bug cond
     - Verify streaming and memory recording still work correctly
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6_
 
-- [ ] 4. Checkpoint - Ensure all tests pass
+- [x] 4. Checkpoint - Ensure all tests pass
   - Run full test suite: `pytest ai-core/tests/test_candidate_question_handling.py -v`
   - Verify bug condition test passes (confirms fix works)
   - Verify preservation tests pass (confirms no regressions)

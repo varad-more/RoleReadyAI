@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 
 export const metadata = {
   title: "RoleReady AI - Interview practice for real job gaps",
@@ -8,6 +9,7 @@ export const metadata = {
 
 const navItems = [
   { href: "#workflow", label: "Workflow" },
+  { href: "#features", label: "Features" },
   { href: "#practice", label: "Practice" },
   { href: "#reporting", label: "Reporting" },
   { href: "#principles", label: "Principles" },
@@ -34,6 +36,65 @@ const workflow = [
     step: "03",
     title: "Practice the gaps",
     text: "Every report ends with scored evidence, the gap that blocked the answer, and a short plan for the next practice session.",
+  },
+];
+
+const featureScreens = [
+  {
+    title: "Role setup",
+    eyebrow: "Resume and job description",
+    text: "Pick the interview type, role level, difficulty, company context, resume, and target job description before the practice flow starts.",
+    image: "/feature-screenshots/practice-setup.png",
+    alt: "Practice setup screen with interview type, mode, difficulty, resume, and job description fields.",
+  },
+  {
+    title: "Readiness gap map",
+    eyebrow: "Pre-interview analysis",
+    text: "See a readiness score and the exact strong, partial, and missing skills the interviewer should probe first.",
+    image: "/feature-screenshots/gap-map.png",
+    alt: "Readiness gap map screen showing score, strong matches, partial matches, and missing skills.",
+  },
+  {
+    title: "Prep brief",
+    eyebrow: "Focused warmup",
+    text: "Review the focus areas, prep tips, and gaps before starting the interview so each session has a clear target.",
+    image: "/feature-screenshots/prep-brief.png",
+    alt: "Prep brief screen with readiness summary, focus areas, and actionable prep tips.",
+  },
+  {
+    title: "Voice interview room",
+    eyebrow: "Adaptive mock interview",
+    text: "Practice spoken answers with phase timing, transcript controls, and an interviewer that follows up on what you actually said.",
+    image: "/feature-screenshots/voice-interview.png",
+    alt: "Voice interview screen with orb, interviewer prompt, answer input, transcript control, and timer.",
+  },
+  {
+    title: "Coding interview room",
+    eyebrow: "IDE-style practice",
+    text: "Work through coding rounds with a real editor, interviewer chat, syntax coloring, and live review feedback after you pause.",
+    image: "/feature-screenshots/coding-interview.png",
+    alt: "Coding interview screen with interviewer panel, code editor, and live review panel.",
+  },
+  {
+    title: "Session report",
+    eyebrow: "Evidence-backed feedback",
+    text: "End each session with scored dimensions, strengths, improvement areas, and a focused next practice plan.",
+    image: "/feature-screenshots/report.png",
+    alt: "Practice report screen with score cards, strengths, and improvement areas.",
+  },
+  {
+    title: "Readiness dashboard",
+    eyebrow: "Progress history",
+    text: "Track recent sessions, upload resume context, and keep the next practice session tied to the highest-impact gap.",
+    image: "/feature-screenshots/dashboard.png",
+    alt: "Dashboard screen for readiness tracking and recent practice sessions.",
+  },
+  {
+    title: "Quick interview",
+    eyebrow: "Fast practice",
+    text: "Start a lightweight three-question session when you want a focused rep without building a full role gap map first.",
+    image: "/feature-screenshots/quick-interview.png",
+    alt: "Quick interview setup screen with mode and interviewer persona options.",
   },
 ];
 
@@ -66,6 +127,7 @@ export default function LandingPage() {
       <NavBar />
       <Hero />
       <Workflow />
+      <FeatureTour />
       <Practice />
       <Reporting />
       <Principles />
@@ -291,6 +353,49 @@ function Workflow() {
               </div>
               <h3 className="text-xl font-semibold tracking-tight text-[#17211b]">{item.title}</h3>
               <p className="mt-3 text-sm leading-6 text-[#536058]">{item.text}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function FeatureTour() {
+  return (
+    <section id="features" className="bg-white/35 py-16 md:py-20">
+      <div className="mx-auto max-w-7xl px-5 sm:px-6 lg:px-8">
+        <SectionHeader
+          eyebrow="Feature tour"
+          title="Every screen is built around a tighter practice loop."
+          text="The product moves from role context to targeted interview reps, then closes the loop with evidence-backed reporting."
+        />
+
+        <div className="mt-10 grid grid-cols-1 gap-5 lg:grid-cols-2">
+          {featureScreens.map((feature) => (
+            <article
+              key={feature.title}
+              className="overflow-hidden rounded-lg border border-[#17211b]/10 bg-[#fcfbf7] shadow-sm"
+            >
+              <figure className="border-b border-[#17211b]/10 bg-[#f4f1ea]">
+                <Image
+                  src={feature.image}
+                  alt={feature.alt}
+                  width={1440}
+                  height={1000}
+                  loading="lazy"
+                  className="aspect-[16/10] w-full object-cover object-top"
+                />
+              </figure>
+              <div className="p-5">
+                <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[#667169]">
+                  {feature.eyebrow}
+                </div>
+                <h3 className="mt-2 text-xl font-semibold tracking-tight text-[#17211b]">
+                  {feature.title}
+                </h3>
+                <p className="mt-3 text-sm leading-6 text-[#536058]">{feature.text}</p>
+              </div>
             </article>
           ))}
         </div>

@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { WS_URL } from "./api";
-import { AICoreReport, CodeReview, ConversationTurn } from "./types";
+import {
+  AICoreReport,
+  CodeReview,
+  ConversationTurn,
+  InterviewerTurnKind,
+} from "./types";
 
 export type ConnectionStatus = "connecting" | "connected" | "disconnected" | "error";
 export type ReviewStatus = "idle" | "reviewing" | "ready" | "error";
@@ -14,6 +19,10 @@ export interface InterviewSocketState {
 
   conversation: ConversationTurn[];
   streamingText: string;
+  /** Kind of the in-flight interviewer stream — drives bubble styling. */
+  streamingKind: InterviewerTurnKind;
+  /** Server-supplied metadata for the in-flight stream (angle, reason, ...). */
+  streamingPayload: Record<string, unknown> | null;
   currentPhase: string | null;
   currentPhaseIndex: number;
   totalPhases: number;
@@ -27,12 +36,27 @@ export interface InterviewSocketState {
   isThinking: boolean;
   isSpeaking: boolean;
 
+  /** True when the latest code review surfaced something worth nudging on. */
+  nudgeSuggested: boolean;
+  nudgeReason: NudgeReason | null;
+
   sendTranscriptChunk: (text: string) => void;
   sendSpeechStarted: () => void;
   sendSpeechEnded: (finalTranscript: string) => void;
   sendCodeUpdate: (code: string, language: string) => void;
+  sendRequestNudge: (reason?: NudgeReason) => boolean;
   sendEndSession: () => void;
   disconnect: () => void;
+}
+
+export type NudgeReason = "user_request" | "idle" | "review_flag" | "drift";
+
+const VALID_KINDS = new Set<string>(["speech", "nudge", "test_case", "breakdown"]);
+
+function normalizeKind(raw: unknown): InterviewerTurnKind {
+  return typeof raw === "string" && VALID_KINDS.has(raw)
+    ? (raw as InterviewerTurnKind)
+    : "speech";
 }
 
 export function useInterviewSocket(sessionId: string): InterviewSocketState {
@@ -52,9 +76,48 @@ export function useInterviewSocket(sessionId: string): InterviewSocketState {
   const [report, setReport] = useState<AICoreReport | null>(null);
   const [isThinking, setIsThinking] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [nudgeSuggested, setNudgeSuggested] = useState(false);
+  const [nudgeReason, setNudgeReason] = useState<NudgeReason | null>(null);
+  const [streamingKind, setStreamingKind] = useState<InterviewerTurnKind>("speech");
+  const [streamingPayload, setStreamingPayload] =
+    useState<Record<string, unknown> | null>(null);
+
+  // Active kind/payload tracked in refs because they're set from
+  // interviewer_intent (or the first delta) and read back on the final delta
+  // when we save the turn — state batching would race the conversation push.
+  const streamingKindRef = useRef<InterviewerTurnKind>("speech");
+  const streamingPayloadRef = useRef<Record<string, unknown> | null>(null);
 
   const streamBufferRef = useRef("");
   const audioChunksRef = useRef<string[]>([]);
+  const responseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearResponseTimeout = useCallback(() => {
+    if (!responseTimeoutRef.current) return;
+    clearTimeout(responseTimeoutRef.current);
+    responseTimeoutRef.current = null;
+  }, []);
+
+  const clearPendingResponse = useCallback(() => {
+    clearResponseTimeout();
+    setIsThinking(false);
+    setStreamingText("");
+    streamBufferRef.current = "";
+    streamingKindRef.current = "speech";
+    streamingPayloadRef.current = null;
+    setStreamingKind("speech");
+    setStreamingPayload(null);
+  }, [clearResponseTimeout]);
+
+  const startResponseTimeout = useCallback(() => {
+    clearResponseTimeout();
+    responseTimeoutRef.current = setTimeout(() => {
+      responseTimeoutRef.current = null;
+      setIsThinking(false);
+      setStreamingText("");
+      streamBufferRef.current = "";
+    }, 45000);
+  }, [clearResponseTimeout]);
 
   const playAudio = useCallback(async (b64Chunks: string[]) => {
     if (b64Chunks.length === 0) return;
@@ -100,7 +163,9 @@ export function useInterviewSocket(sessionId: string): InterviewSocketState {
   const send = useCallback((data: object) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(data));
+      return true;
     }
+    return false;
   }, []);
 
   const connect = useCallback(() => {
@@ -121,9 +186,33 @@ export function useInterviewSocket(sessionId: string): InterviewSocketState {
       }
 
       switch (data.type) {
+        case "interviewer_intent": {
+          // Pre-stream announcement: tells the UI which renderer to use
+          // before the first text token arrives. Audio mode will read the
+          // same event to decide whether to play TTS or stay silent.
+          const kind = normalizeKind(data.kind);
+          const payload = (data.payload as Record<string, unknown>) ?? null;
+          streamingKindRef.current = kind;
+          streamingPayloadRef.current = payload;
+          setStreamingKind(kind);
+          setStreamingPayload(payload);
+          break;
+        }
+
         case "interviewer_text_delta": {
           const delta = data.delta as string;
           const isFinal = data.is_final as boolean;
+          // The server tags every delta with kind too; trust it over the
+          // intent ref so a missed intent (or out-of-order delivery) still
+          // styles correctly.
+          if (data.kind) {
+            const kind = normalizeKind(data.kind);
+            if (kind !== streamingKindRef.current) {
+              streamingKindRef.current = kind;
+              setStreamingKind(kind);
+            }
+          }
+
           if (!isFinal && delta) {
             streamBufferRef.current += delta;
             setStreamingText(streamBufferRef.current);
@@ -133,10 +222,15 @@ export function useInterviewSocket(sessionId: string): InterviewSocketState {
           } else if (isFinal) {
             const full = streamBufferRef.current;
             if (full.trim()) {
-              setConversation((prev) => [...prev, { speaker: "interviewer", text: full }]);
+              const turn: ConversationTurn = {
+                speaker: "interviewer",
+                text: full,
+                kind: streamingKindRef.current,
+                payload: streamingPayloadRef.current ?? undefined,
+              };
+              setConversation((prev) => [...prev, turn]);
             }
-            streamBufferRef.current = "";
-            setStreamingText("");
+            clearPendingResponse();
           }
           break;
         }
@@ -172,6 +266,7 @@ export function useInterviewSocket(sessionId: string): InterviewSocketState {
         case "report_ready": {
           setReport(data.report as AICoreReport);
           setIsComplete(true);
+          clearPendingResponse();
           break;
         }
 
@@ -184,12 +279,16 @@ export function useInterviewSocket(sessionId: string): InterviewSocketState {
         case "code_review": {
           setCodeReview(data.review as CodeReview);
           setReviewStatus("ready");
+          const suggested = Boolean(data.suggest_nudge);
+          setNudgeSuggested(suggested);
+          setNudgeReason(suggested ? ((data.nudge_reason as NudgeReason) ?? "review_flag") : null);
           break;
         }
 
         case "error": {
           console.error("WS error from server:", data.code, data.message);
           setReviewStatus("error");
+          clearPendingResponse();
           break;
         }
       }
@@ -199,16 +298,23 @@ export function useInterviewSocket(sessionId: string): InterviewSocketState {
       setStatus("disconnected");
       wsRef.current = null;
       setWs(null);
+      clearPendingResponse();
+      setIsSpeaking(false);
     };
-    socket.onerror = () => setStatus("error");
-  }, [sessionId, playAudio]);
+    socket.onerror = () => {
+      setStatus("error");
+      clearPendingResponse();
+      setIsSpeaking(false);
+    };
+  }, [sessionId, playAudio, clearPendingResponse]);
 
   useEffect(() => {
     connect();
     return () => {
+      clearResponseTimeout();
       wsRef.current?.close();
     };
-  }, [connect]);
+  }, [connect, clearResponseTimeout]);
 
   const sendTranscriptChunk = useCallback(
     (text: string) => {
@@ -224,24 +330,52 @@ export function useInterviewSocket(sessionId: string): InterviewSocketState {
 
   const sendSpeechEnded = useCallback(
     (finalTranscript: string) => {
+      const text = finalTranscript.trim();
+      if (!text) return;
+
+      const sent = send({ type: "speech_ended", final_transcript: text });
+      if (!sent) {
+        setStatus("disconnected");
+        clearPendingResponse();
+        return;
+      }
+
       if (finalTranscript.trim()) {
         setConversation((prev) => [
           ...prev,
-          { speaker: "candidate", text: finalTranscript },
+          { speaker: "candidate", text },
         ]);
       }
       setIsThinking(true);
-      send({ type: "speech_ended", final_transcript: finalTranscript });
+      startResponseTimeout();
     },
-    [send]
+    [send, clearPendingResponse, startResponseTimeout]
   );
 
   const sendCodeUpdate = useCallback(
     (code: string, language: string) => {
       setReviewStatus(code.trim() ? "reviewing" : "idle");
-      send({ type: "code_update", code, language });
+      if (!send({ type: "code_update", code, language })) {
+        setReviewStatus("error");
+      }
     },
     [send]
+  );
+
+  const sendRequestNudge = useCallback(
+    (reason: NudgeReason = "user_request") => {
+      // Clear the suggestion immediately so the UI reflects "asked already"
+      // even before the response stream comes back.
+      setNudgeSuggested(false);
+      setNudgeReason(null);
+      const ok = send({ type: "request_nudge", reason });
+      if (ok) {
+        setIsThinking(true);
+        startResponseTimeout();
+      }
+      return ok;
+    },
+    [send, startResponseTimeout]
   );
 
   const sendEndSession = useCallback(() => {
@@ -261,6 +395,8 @@ export function useInterviewSocket(sessionId: string): InterviewSocketState {
     isConnected: status === "connected",
     conversation,
     streamingText,
+    streamingKind,
+    streamingPayload,
     currentPhase,
     currentPhaseIndex,
     totalPhases,
@@ -272,10 +408,13 @@ export function useInterviewSocket(sessionId: string): InterviewSocketState {
     report,
     isThinking,
     isSpeaking,
+    nudgeSuggested,
+    nudgeReason,
     sendTranscriptChunk,
     sendSpeechStarted,
     sendSpeechEnded,
     sendCodeUpdate,
+    sendRequestNudge,
     sendEndSession,
     disconnect,
   };

@@ -153,9 +153,20 @@ export type ClientEvent =
 
 // ── Conversation ──────────────────────────────────────────────────────────────
 
+/**
+ * "speech" is the default conversational reply.
+ * "nudge", "test_case", "breakdown" map 1:1 to the server-side ActionKind.
+ * Adding a new ActionKind on the backend means adding it here and giving it
+ * a renderer in TranscriptBubble — no other touch points.
+ */
+export type InterviewerTurnKind = "speech" | "nudge" | "test_case" | "breakdown";
+
 export interface ConversationTurn {
   speaker: "candidate" | "interviewer" | "agent";
   text: string;
   phase?: string;
   guardrail?: boolean;
+  kind?: InterviewerTurnKind;
+  /** Free-form metadata from the server (angle, reason, beat_id, ...). */
+  payload?: Record<string, unknown>;
 }

@@ -17,7 +17,7 @@ import logging
 import uuid
 from collections.abc import AsyncGenerator
 
-from app.agents.response_generator import generate_response_stream, is_ghostwriting_attempt
+from app.agents.response_generator import generate_response_stream, is_ghostwriting_attempt, is_candidate_question, generate_direct_answer_stream
 from app.core.context_loader import CandidateContext, load_context
 from app.core.memory import add_turn, build_context_block
 from app.core.session_planner import create_session_plan
@@ -214,6 +214,33 @@ async def process_turn_stream(
         role_type=session.role_type,
     )
 
+    # Check if candidate is asking a question (not answering)
+    if is_candidate_question(final_transcript):
+        # Direct answer path - skip question generation
+        full_response = []
+        async for delta in generate_direct_answer_stream(
+            session=session,
+            context=ctx,
+            final_transcript=final_transcript,
+        ):
+            full_response.append(delta)
+            yield delta
+        
+        # Update memory after streaming completes
+        phase_name = session.current_phase.name if session.current_phase else "UNKNOWN"
+        add_turn(session, TurnRecord(
+            speaker="candidate",
+            transcript=final_transcript,
+            phase=phase_name,
+        ))
+        add_turn(session, TurnRecord(
+            speaker="interviewer",
+            transcript="".join(full_response),
+            phase=phase_name,
+        ))
+        return
+
+    # Normal answer path - existing code continues
     # Generate questions in background while we start streaming
     question_task = asyncio.create_task(
         _prepare_followup(session, ctx, final_transcript)
